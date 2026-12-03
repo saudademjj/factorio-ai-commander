@@ -38,6 +38,19 @@ MOD_SRC = REPO_ROOT / "mod" / "factorio_ai_bridge"
 MOD_NAME = "factorio_ai_bridge"
 
 
+def _mod_zip_version_key(path: Path) -> tuple[tuple[int, ...], str]:
+    """Sort key for ``factorio_ai_bridge_<version>.zip`` files: numeric version first, then the name.
+
+    ``0.2.10`` sorts after ``0.2.4``. A suffix that is not dot-separated integers (for example ``dev``)
+    gets an empty version, so it sorts before real versions instead of raising.
+    """
+    stem = path.stem
+    suffix = stem[len(MOD_NAME) + 1:] if stem.startswith(f"{MOD_NAME}_") else ""
+    parts = suffix.split(".")
+    version = tuple(int(x) for x in parts) if suffix and all(x.isdigit() for x in parts) else ()
+    return version, path.name
+
+
 @dataclass
 class DetectedPaths:
     system: str
@@ -575,7 +588,7 @@ def run_doctor(
         add("mod_installed", "WARN", f"未检测到已存在的 mods 目录（推测：{det.mods_dir}）", "fai setup --mods-dir <你的Factorio mods目录>")
     else:
         installed_dir = det.mods_dir / MOD_NAME
-        installed_zips = sorted(det.mods_dir.glob(f"{MOD_NAME}_*.zip"))
+        installed_zips = sorted(det.mods_dir.glob(f"{MOD_NAME}_*.zip"), key=_mod_zip_version_key)
         if (installed_dir / "info.json").exists():
             ins_ver = json.loads((installed_dir / "info.json").read_text(encoding="utf-8")).get("version", "?")
             if ins_ver == src_ver:

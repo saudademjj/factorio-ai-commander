@@ -5,6 +5,7 @@ All notable changes to **Factorio AI Commander** and **Factorio AI Bridge** (`fa
 ## [Unreleased]
 
 ### Fixed
+- `fai doctor` 按数字版本号挑选 mods 目录里最新的 `factorio_ai_bridge_*.zip`（`0.2.10` 排在 `0.2.4` 之后、`0.10.0` 排在 `0.9.0` 之后），以前按文件名字符串排序会选错压缩包，导致版本检查误报。
 - 整数环境变量（`FAI_RCON_PORT`、`FAI_NEST_CLEAR`、`FAI_RAIL_ESCALATION_DIST`、`FAI_MAX_ENGINEERS_PER_PLANET`）填了非法值时，启动报错会指名是哪个变量、原值是什么，而不是一句裸的 `invalid literal for int()`。
 
 ## [0.2.0] - 2026-11-26

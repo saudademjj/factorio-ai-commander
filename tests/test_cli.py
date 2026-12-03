@@ -18,6 +18,7 @@ from server.core.cli import (
     MOD_NAME,
     MOD_SRC,
     REPO_ROOT,
+    _mod_zip_version_key,
     build_mcp_snippet,
     default_mcp_config_path,
     detect_factorio_paths,
@@ -420,3 +421,29 @@ def test_onboarding_scripts_windows_and_posix_regressions() -> None:
     assert os.access(rcon_sh, os.X_OK)
     chk = subprocess.run(["bash", "-n", str(rcon_sh)], capture_output=True, text=True)
     assert chk.returncode == 0, chk.stderr
+
+
+def test_mod_zip_version_key_orders_numerically_and_tolerates_odd_names() -> None:
+    names = [
+        f"{MOD_NAME}_0.2.10.zip",
+        f"{MOD_NAME}_0.2.4.zip",
+        f"{MOD_NAME}_0.10.0.zip",
+        f"{MOD_NAME}_0.9.0.zip",
+        f"{MOD_NAME}_dev.zip",
+        f"{MOD_NAME}_1.0.0-rc1.zip",
+    ]
+    ordered = [p.name for p in sorted((Path(n) for n in names), key=_mod_zip_version_key)]
+    assert ordered[-3:] == [f"{MOD_NAME}_0.2.10.zip", f"{MOD_NAME}_0.9.0.zip", f"{MOD_NAME}_0.10.0.zip"]
+    assert ordered.index(f"{MOD_NAME}_0.2.4.zip") < ordered.index(f"{MOD_NAME}_0.2.10.zip")
+    assert set(ordered[:2]) == {f"{MOD_NAME}_dev.zip", f"{MOD_NAME}_1.0.0-rc1.zip"}
+
+
+def test_doctor_inspects_highest_numeric_zip_version(tmp_path: Path) -> None:
+    mods_dir = tmp_path / "mods"
+    mods_dir.mkdir()
+    for ver in ("0.9.0", "0.10.0"):
+        with zipfile.ZipFile(mods_dir / f"{MOD_NAME}_{ver}.zip", "w") as zf:
+            zf.writestr(f"{MOD_NAME}_{ver}/info.json", json.dumps({"name": MOD_NAME, "version": ver}))
+    rep = run_doctor(config_path=tmp_path / "missing.toml", mods_dir=mods_dir, port_override=1)
+    detail = {c["name"]: c for c in rep["checks"]}["mod_installed"]["detail"]
+    assert "0.10.0" in detail
