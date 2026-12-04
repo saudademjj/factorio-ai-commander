@@ -431,11 +431,12 @@ def test_mod_zip_version_key_orders_numerically_and_tolerates_odd_names() -> Non
         f"{MOD_NAME}_0.9.0.zip",
         f"{MOD_NAME}_dev.zip",
         f"{MOD_NAME}_1.0.0-rc1.zip",
+        f"{MOD_NAME}_1.0.\u00b2.zip",
     ]
     ordered = [p.name for p in sorted((Path(n) for n in names), key=_mod_zip_version_key)]
     assert ordered[-3:] == [f"{MOD_NAME}_0.2.10.zip", f"{MOD_NAME}_0.9.0.zip", f"{MOD_NAME}_0.10.0.zip"]
     assert ordered.index(f"{MOD_NAME}_0.2.4.zip") < ordered.index(f"{MOD_NAME}_0.2.10.zip")
-    assert set(ordered[:2]) == {f"{MOD_NAME}_dev.zip", f"{MOD_NAME}_1.0.0-rc1.zip"}
+    assert set(ordered[:3]) == {f"{MOD_NAME}_dev.zip", f"{MOD_NAME}_1.0.0-rc1.zip", f"{MOD_NAME}_1.0.\u00b2.zip"}
 
 
 def test_doctor_inspects_highest_numeric_zip_version(tmp_path: Path) -> None:

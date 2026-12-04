@@ -41,13 +41,20 @@ MOD_NAME = "factorio_ai_bridge"
 def _mod_zip_version_key(path: Path) -> tuple[tuple[int, ...], str]:
     """Sort key for ``factorio_ai_bridge_<version>.zip`` files: numeric version first, then the name.
 
-    ``0.2.10`` sorts after ``0.2.4``. A suffix that is not dot-separated integers (for example ``dev``)
-    gets an empty version, so it sorts before real versions instead of raising.
+    ``0.2.10`` sorts after ``0.2.4``. A suffix that is not dot-separated integers (for example ``dev``
+    or ``1.0.<super>2``) gets an empty version, so it sorts before real versions instead of raising.
     """
     stem = path.stem
     suffix = stem[len(MOD_NAME) + 1:] if stem.startswith(f"{MOD_NAME}_") else ""
-    parts = suffix.split(".")
-    version = tuple(int(x) for x in parts) if suffix and all(x.isdigit() for x in parts) else ()
+    version: tuple[int, ...] = ()
+    if suffix:
+        try:
+            version = tuple(int(x) for x in suffix.split("."))
+        except ValueError:
+            # ``str.isdigit()`` accepts characters such as ``²`` that ``int()`` rejects, so the
+            # conversion itself decides: an unparsable suffix sorts as "no version" instead of
+            # aborting the doctor run.
+            version = ()
     return version, path.name
 
 
