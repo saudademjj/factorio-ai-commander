@@ -48,6 +48,19 @@ def test_strip_long_strings_become_empty_literal_and_keep_line_count(src: str) -
     assert out.count("\n") == src.count("\n")
 
 
+@pytest.mark.parametrize("src,inner", [
+    ("--[[ zz_only_inside_comment ]]", "zz_only_inside_comment"),
+    ("--[==[ zz_only_inside\nsecond ]] line ]==]", "zz_only_inside"),
+    ("x = [[ zz_only_inside_string ]]", "zz_only_inside_string"),
+    ("x = [==[ zz_only_inside\nstring ]] still ]==]", "zz_only_inside"),
+    ("a = --[=[ zz_inline ]=] b", "zz_inline"),
+])
+def test_strip_removes_arbitrary_comment_and_string_content(src: str, inner: str) -> None:
+    out = cla.strip_lua(src)
+    assert inner not in out
+    assert out.count("\n") == src.count("\n")
+
+
 def test_strip_short_strings_with_escaped_quotes() -> None:
     out = cla.strip_lua("a = \"he said \\\"global\\\"\" b = 'it\\'s math.random' c = 1")
     assert "global" not in out and "math.random" not in out
@@ -156,7 +169,7 @@ def test_api_names_collects_every_section() -> None:
         "value_field", "key_field", "StringConcept", "on_built", "event_field",
         "direction", "north", "sub", "deep_value", "game", "log",
     }
-    assert expected <= names
+    assert names == expected
 
 
 def test_api_names_global_functions_are_optional() -> None:
@@ -167,6 +180,12 @@ def test_api_names_global_functions_are_optional() -> None:
 
 
 def test_api_names_ignores_unknown_names() -> None:
+    api = _api()
+    api["classes"][0]["description"] = "not_in_api"
+    api["classes"][0]["methods"][0]["doc"] = "not_in_api"
+    api["events"][0]["notes"] = "not_in_api"
+    api["unknown_section"] = [{"name": "not_in_api"}]
+    assert "not_in_api" not in cla.api_names(api)
     assert "not_in_api" not in cla.api_names(_api())
 
 
