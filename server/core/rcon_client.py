@@ -302,8 +302,11 @@ class FactorioBridge:
             return f"/fai {request_json}"
         return f'/silent-command remote.call("{MOD_NAME}","dispatch",{long_bracket(request_json)})'
 
-    def _send_once(self, request_json: str) -> str:
-        """发一条请求；空响应（游戏吞掉第一条 Lua 命令等）用同一请求重发。"""
+    def _send_once(self, request_json: str, *, raw_chunk: bool = False) -> str:
+        """发一条请求；空响应（游戏吞掉第一条 Lua 命令等）用同一请求重发。
+
+        分片下载只去掉 RCON 追加的 CR/LF，保留分片首尾的空格和制表符。
+        """
         command = self.encode_command(request_json)
         retries = self.settings.empty_retries
         for attempt in range(retries + 1):
@@ -316,7 +319,8 @@ class FactorioBridge:
                     # 发送或接收途中断线：重连后用同一 rid 重发，Mod 端幂等
                     if conn_try == 1:
                         raise
-            text = body.decode("utf-8", errors="replace").strip()
+            decoded = body.decode("utf-8", errors="replace")
+            text = decoded.rstrip("\r\n") if raw_chunk else decoded.strip()
             if text:
                 return text
             if attempt < retries:
@@ -378,7 +382,7 @@ class FactorioBridge:
         parts: list[str] = []
         for i in range(1, info.parts + 1):
             get = BridgeRequest(rid=f"{rid}.g{i}", cmd="chunk_get", args={"id": info.id, "i": i})
-            text = self._send_once(get.to_json())
+            text = self._send_once(get.to_json(), raw_chunk=True)
             # 正常分片是原样文本；出错时 Mod 回的是带本次 chunk_get rid 的 JSON
             if f'"rid":"{get.rid}"' in text:
                 r = self._parse(text)

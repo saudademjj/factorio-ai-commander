@@ -22,6 +22,7 @@ import pytest
 from server.core.config import RconSettings, Transport
 from server.core.rcon_client import (
     BridgeError,
+    ChunkInfo,
     FactorioBridge,
     RconAuthError,
     long_bracket,
@@ -188,6 +189,57 @@ def make_bridge(srv: FakeRconServer, **kw: Any) -> FactorioBridge:
     b = FactorioBridge(s)
     b.connect()
     return b
+
+
+class StaticConnection:
+    """One scripted RCON response per execute call; no socket or game required."""
+
+    connected = True
+
+    def __init__(self, responses: list[str]) -> None:
+        self.responses = responses
+
+    def execute(self, command: str) -> bytes:
+        assert command
+        assert self.responses, "unexpected extra RCON request"
+        return self.responses.pop(0).encode("utf-8")
+
+
+def bridge_with_responses(responses: list[str]) -> tuple[FactorioBridge, StaticConnection]:
+    settings = RconSettings(host="127.0.0.1", port=1, password=PASSWORD, timeout_s=3)
+    bridge = FactorioBridge(settings)
+    connection = StaticConnection(responses)
+    bridge._conn = connection  # type: ignore[assignment]
+    return bridge, connection
+
+
+def test_send_once_raw_chunk_preserves_spaces_and_tabs() -> None:
+    bridge, connection = bridge_with_responses([
+        "  chunk text \t \r\n",
+        '  {"ok":true}  \r\n',
+    ])
+
+    assert bridge._send_once("{}", raw_chunk=True) == "  chunk text \t "
+    assert bridge._send_once("{}") == '{"ok":true}'
+    assert connection.responses == []
+
+
+def test_download_chunked_round_trips_spaces_at_boundaries() -> None:
+    text = "before        after"
+    response = {"ok": True, "rid": "response-rid", "tick": 1, "data": {"text": text}}
+    full = json.dumps(response, ensure_ascii=False, separators=(",", ":"))
+    spaces = " " * 8
+    start = full.index(spaces)
+    prefix, suffix = full[:start], full[start + len(spaces):]
+    parts = [prefix + "  ", "    ", "  " + suffix]
+    bridge, connection = bridge_with_responses([part + "\r\n" for part in parts])
+    info = ChunkInfo(id="o-space", parts=len(parts), bytes=len(full.encode("utf-8")))
+
+    result = bridge._download_chunked("request-rid", info)
+
+    assert result.data == {"text": text}
+    assert connection.responses == []
+    assert bridge.stats["chunks_down"] == len(parts)
 
 
 def test_long_bracket_picks_free_level() -> None:
