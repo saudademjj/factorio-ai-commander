@@ -5,6 +5,7 @@ All notable changes to **Factorio AI Commander** and **Factorio AI Bridge** (`fa
 ## [Unreleased]
 
 ### Fixed
+- 下行分片下载仅移除 RCON 追加的换行，保留分片首尾空格和制表符，避免 JSON 文本跨分片时空格丢失或纯空格分片被误判为空响应（#15）。
 - `AgentSession.handle_prompt()` 只在确认聊天真正发出后返回 `sent_chat: true`；自动回复发送失败不再被当成已发送。显式 `chat_player` 结果不确定（桥接异常/断线、后台排队）时既不报已发送也不自动补发，避免玩家收到重复消息（#17）。
 - `EventWatcher.take()` 以前只按被 exclude 留下的事件保留唤醒状态：`max_events` 截断后仍在缓冲区里的可唤醒事件会丢掉唤醒，要等下一个新事件才被处理；同类型跨星球共用冷却键时，已取走星球的冷却时间也会漏记。现在唤醒与冷却按 (类型, 星球) 逐个跟随仍在缓冲区的事件，`job_still_blocked` 正确回到 `job_blocked` 通道，截断后的积压按同类冷却分批唤醒而不会一次性全部喂给大模型，时钟从 0 开始时合并窗口照常生效（#16）。
 - `fai doctor` 按数字版本号挑选 mods 目录里最新的 `factorio_ai_bridge_*.zip`（`0.2.10` 排在 `0.2.4` 之后、`0.10.0` 排在 `0.9.0` 之后），以前按文件名字符串排序会选错压缩包，导致版本检查误报。
