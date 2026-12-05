@@ -302,7 +302,7 @@ class FactorioBridge:
             return f"/fai {request_json}"
         return f'/silent-command remote.call("{MOD_NAME}","dispatch",{long_bracket(request_json)})'
 
-    def _send_once(self, request_json: str) -> str:
+    def _send_once(self, request_json: str, raw_chunk: bool = False) -> str:
         """发一条请求；空响应（游戏吞掉第一条 Lua 命令等）用同一请求重发。"""
         command = self.encode_command(request_json)
         retries = self.settings.empty_retries
@@ -316,12 +316,28 @@ class FactorioBridge:
                     # 发送或接收途中断线：重连后用同一 rid 重发，Mod 端幂等
                     if conn_try == 1:
                         raise
-            text = body.decode("utf-8", errors="replace").strip()
-            if text:
-                return text
+            decoded = body.decode("utf-8", errors="replace")
+            if raw_chunk:
+                # 分片是原样文本：只要收到了字节就算有效内容（纯换行也是合法分片），
+                # 只去掉传输层为本次 rcon.print 追加的那一个行尾；真正的空响应才重试。
+                if decoded:
+                    return self._strip_transport_eol(decoded)
+            else:
+                text = decoded.strip()
+                if text:
+                    return text
             if attempt < retries:
                 self.stats["empty_retries"] += 1
         raise RconError(f"连续 {retries + 1} 次空响应：Mod 未加载，或命令被游戏吞掉")
+
+    @staticmethod
+    def _strip_transport_eol(text: str) -> str:
+        """只去掉传输层为本次 rcon.print 追加的一个行尾，保留分片自身的空白。"""
+        if text.endswith("\r\n"):
+            return text[:-2]
+        if text.endswith("\n"):
+            return text[:-1]
+        return text
 
     @staticmethod
     def _parse(text: str) -> BridgeResponse:
@@ -378,7 +394,7 @@ class FactorioBridge:
         parts: list[str] = []
         for i in range(1, info.parts + 1):
             get = BridgeRequest(rid=f"{rid}.g{i}", cmd="chunk_get", args={"id": info.id, "i": i})
-            text = self._send_once(get.to_json())
+            text = self._send_once(get.to_json(), raw_chunk=True)
             # 正常分片是原样文本；出错时 Mod 回的是带本次 chunk_get rid 的 JSON
             if f'"rid":"{get.rid}"' in text:
                 r = self._parse(text)

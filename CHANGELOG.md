@@ -5,6 +5,7 @@ All notable changes to **Factorio AI Commander** and **Factorio AI Bridge** (`fa
 ## [Unreleased]
 
 ### Fixed
+- `FactorioBridge._download_chunked()` 下载分片时只去掉 `rcon.print` 追加的那一个行尾，分片自身的空格、制表符和换行原样保留；整片只有换行时不再被当成空响应重发（#15）。
 - `fai doctor` 按数字版本号挑选 mods 目录里最新的 `factorio_ai_bridge_*.zip`（`0.2.10` 排在 `0.2.4` 之后、`0.10.0` 排在 `0.9.0` 之后），以前按文件名字符串排序会选错压缩包，导致版本检查误报。
 - `long_bracket()` 在文本以 `]`、`]=` 等结尾时会提前闭合 Lua 长字符串、产生语法错误（例如 `[1,2]`）；现在会跳过这样的等号层数（#8）。
 - 整数环境变量（`FAI_RCON_PORT`、`FAI_NEST_CLEAR`、`FAI_RAIL_ESCALATION_DIST`、`FAI_MAX_ENGINEERS_PER_PLANET`）填了非法值时，启动报错会指名是哪个变量、原值是什么，而不是一句裸的 `invalid literal for int()`。

@@ -284,3 +284,129 @@ def test_wrong_password(env: Any) -> None:
     s = RconSettings(host="127.0.0.1", port=srv.port, password="bad", timeout_s=3)
     with pytest.raises(RconAuthError):
         FactorioBridge(s).connect()
+
+
+def test_send_once_raw_chunk_strips_only_line_endings() -> None:
+    """raw_chunk=True preserves spaces/tabs at chunk boundaries; strips only CR/LF."""
+
+    class _LineEndingServer(FakeRconServer):
+        def __init__(self, mod: FakeMod, payload: bytes) -> None:
+            self._payload = payload
+            super().__init__(mod)
+
+        def _serve(self, c: socket.socket) -> None:
+            try:
+                while True:
+                    (size,) = struct.unpack("<i", self._recv(c, 4))
+                    data = self._recv(c, size)
+                    pid, ptype = struct.unpack("<ii", data[:8])
+                    body = data[8:-2].decode("utf-8")
+                    if ptype == 3:
+                        self._send(c, pid if body == PASSWORD else -1, 2, b"")
+                        continue
+                    self._send(c, pid, 0, self._payload)
+            except (ConnectionError, OSError, struct.error):
+                c.close()
+
+    mod = FakeMod()
+    # Space + tab before CRLF: both must be preserved; CRLF must be removed.
+    srv = _LineEndingServer(mod, b"hello \t\r\n")
+    try:
+        b = make_bridge(srv, transport=Transport.FAI_COMMAND)
+        raw = b._send_once('{"rid":"x","cmd":"chunk_get","args":{"id":"o1","i":1}}', raw_chunk=True)
+        assert raw == "hello \t"
+        # Non-chunk path keeps legacy behavior (strip all surrounding whitespace).
+        plain = b._send_once('{"rid":"y","cmd":"chunk_get","args":{"id":"o1","i":1}}', raw_chunk=False)
+        assert plain == "hello"
+    finally:
+        b.close()
+        srv.close()
+
+    # LF-only line ending is also stripped.
+    srv2 = _LineEndingServer(FakeMod(), b"hello \t\n")
+    try:
+        b2 = make_bridge(srv2, transport=Transport.FAI_COMMAND)
+        raw2 = b2._send_once('{"rid":"z","cmd":"chunk_get","args":{"id":"o1","i":1}}', raw_chunk=True)
+        assert raw2 == "hello \t"
+    finally:
+        b2.close()
+        srv2.close()
+
+
+def test_download_chunked_preserves_space_at_chunk_boundary() -> None:
+    """End-to-end: a space at a chunk boundary survives download/reassembly."""
+
+    class _ChunkServer(FakeRconServer):
+        def _serve(self, c: socket.socket) -> None:
+            try:
+                while True:
+                    (size,) = struct.unpack("<i", self._recv(c, 4))
+                    data = self._recv(c, size)
+                    pid, ptype = struct.unpack("<ii", data[:8])
+                    body = data[8:-2].decode("utf-8")
+                    if ptype == 3:
+                        self._send(c, pid if body == PASSWORD else -1, 2, b"")
+                        continue
+                    if '"cmd":"chunk_get"' in body and '"i":1' in body:
+                        # Chunk boundary falls after a trailing space; transport adds CRLF.
+                        self._send(c, pid, 0, b'{"ok":true,"rid":"r1","tick":1,"data":{"text":"hello \r\n')
+                    elif '"cmd":"chunk_get"' in body and '"i":2' in body:
+                        self._send(c, pid, 0, b'world"}}\n')
+                    else:
+                        self._send(c, pid, 0, self.mod.console(body).encode("utf-8"))
+            except (ConnectionError, OSError, struct.error):
+                c.close()
+
+    mod = FakeMod()
+    srv = _ChunkServer(mod)
+    try:
+        b = make_bridge(srv, transport=Transport.FAI_COMMAND)
+        from server.core.rcon_client import ChunkInfo
+        full = '{"ok":true,"rid":"r1","tick":1,"data":{"text":"hello world"}}'
+        resp = b._download_chunked("r1", ChunkInfo(id="o1", parts=2, bytes=len(full.encode("utf-8"))))
+        assert resp.ok is True
+        assert resp.data == {"text": "hello world"}
+    finally:
+        b.close()
+        srv.close()
+
+
+def test_download_chunked_accepts_chunk_made_only_of_line_breaks() -> None:
+    """A chunk whose payload is only "\\n" must not be mistaken for an empty response."""
+
+    class _ChunkServer(FakeRconServer):
+        def _serve(self, c: socket.socket) -> None:
+            try:
+                while True:
+                    (size,) = struct.unpack("<i", self._recv(c, 4))
+                    data = self._recv(c, size)
+                    pid, ptype = struct.unpack("<ii", data[:8])
+                    body = data[8:-2].decode("utf-8")
+                    if ptype == 3:
+                        self._send(c, pid if body == PASSWORD else -1, 2, b"")
+                        continue
+                    if '"cmd":"chunk_get"' in body and '"i":1' in body:
+                        self._send(c, pid, 0, b'{"ok":true,"rid":"r1",')
+                    elif '"cmd":"chunk_get"' in body and '"i":2' in body:
+                        # The chunk itself is "\\n"; RCON appends one more line ending.
+                        self._send(c, pid, 0, b"\n\n")
+                    elif '"cmd":"chunk_get"' in body and '"i":3' in body:
+                        self._send(c, pid, 0, b'"tick":1,"data":{"text":"x"}}')
+                    else:
+                        self._send(c, pid, 0, self.mod.console(body).encode("utf-8"))
+            except (ConnectionError, OSError, struct.error):
+                c.close()
+
+    mod = FakeMod()
+    srv = _ChunkServer(mod)
+    try:
+        b = make_bridge(srv, transport=Transport.FAI_COMMAND)
+        from server.core.rcon_client import ChunkInfo
+        full = '{"ok":true,"rid":"r1",\n"tick":1,"data":{"text":"x"}}'
+        resp = b._download_chunked("r1", ChunkInfo(id="o1", parts=3, bytes=len(full.encode("utf-8"))))
+        assert resp.ok is True
+        assert resp.data == {"text": "x"}
+        assert b.stats["empty_retries"] == 0
+    finally:
+        b.close()
+        srv.close()
