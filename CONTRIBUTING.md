@@ -1,37 +1,46 @@
-# 贡献指南
+# Contributing Guide
 
-**中文** · [English](CONTRIBUTING.en.md)
+**English** · [简体中文](CONTRIBUTING.zh-CN.md)
 
-感谢你愿意为 Factorio AI Commander 出力！无论是报 bug、补一条产线模板、修一处寻路，还是改一个错别字，都欢迎。
+> [!NOTE]
+> This repository is in maintenance mode. Bug fixes, tests and documentation improvements are still welcome, and
+> issues that are already claimed go ahead as planned. Please send new features and tools to the Rust version, [factorio-ai-commander-space-age](https://github.com/saudademjj/factorio-ai-commander-space-age).
 
-参与本项目即表示你同意遵守[行为准则](CODE_OF_CONDUCT.md)。
+Thanks for your interest in Factorio AI Commander! Bug reports, new production templates, pathfinding fixes and typo
+fixes are all welcome. Issues and pull requests can be written in English or Chinese.
 
-## 目录
+By participating in this project you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-- [可以怎么帮忙](#可以怎么帮忙)
-- [开发环境](#开发环境)
-- [项目结构与分层规则](#项目结构与分层规则)
-- [改 Lua Mod 要注意的事](#改-lua-mod-要注意的事)
-- [测试](#测试)
-- [实机验证](#实机验证)
-- [提交与 Pull Request](#提交与-pull-request)
-- [不要提交的东西](#不要提交的东西)
+## Contents
 
-## 可以怎么帮忙
+- [Ways to help](#ways-to-help)
+- [Development setup](#development-setup)
+- [Project layout and layering rules](#project-layout-and-layering-rules)
+- [Working on the Lua mod](#working-on-the-lua-mod)
+- [Tests](#tests)
+- [In-game verification](#in-game-verification)
+- [Commits and pull requests](#commits-and-pull-requests)
+- [What not to commit](#what-not-to-commit)
 
-- **报告问题**：用 [Bug 报告模板](https://github.com/saudademjj/factorio-ai-commander/issues/new/choose) 开 issue。异星工厂的问题很依赖现场，请尽量附上游戏版本、是否开了太空时代、Mod 版本、建造模式和日志。
-- **提建议**：想要新产线、新星球支持、新的指挥方式，用功能建议模板说清楚使用场景。
-- **改代码**：先看看有没有相关 issue；改动较大（新子系统、改工具接口、改存档结构）请先开 issue 讨论方向，避免白做。
-- **改文档**：文档错漏、步骤跑不通、翻译，都可以直接提 PR。
+## Ways to help
 
-不知道从哪下手？找带 `good first issue` 或 `help wanted` 标签的 issue。
+- **Report bugs**: open an issue with the [bug report form](https://github.com/saudademjj/factorio-ai-commander/issues/new/choose).
+  Factorio problems depend heavily on the save, so please include the game version, whether Space Age is enabled,
+  the mod version, the build mode and logs.
+- **Suggest features**: new production lines, new planets, new ways to give orders — use the feature request form and
+  describe what you want to do in game.
+- **Contribute code**: check for a related issue first. For larger changes (a new subsystem, changing a tool's
+  interface, changing the save format), please open an issue to discuss the direction before you start.
+- **Improve docs**: mistakes, steps that don't work, translations — feel free to open a PR directly.
 
-## 开发环境
+Not sure where to start? Look for issues labeled `good first issue` or `help wanted`.
 
-要求：
+## Development setup
 
-- Python 3.11 及以上（CI 在 3.11 和 3.13 上跑）
-- 异星工厂 2.1（只跑离线测试时不需要；做实机验证时需要，原版或太空时代均可）
+Requirements:
+
+- Python 3.11 or newer (CI runs 3.11 and 3.13)
+- Factorio 2.1 — not needed for offline tests; needed for in-game verification (base game or Space Age)
 
 ```bash
 git clone https://github.com/saudademjj/factorio-ai-commander.git
@@ -40,107 +49,132 @@ python -m venv .venv
 .venv/bin/pip install -e ".[dev]"        # Windows: .venv\Scripts\pip install -e ".[dev]"
 ```
 
-要连游戏调试时，再按 [README 的快速上手](README.md#快速上手60-秒-3-步开玩) 跑 `fai setup` 和 `fai doctor`。
+To connect to a running game, follow the [quick start in the README](README.md#quick-start-3-steps-in-60-seconds) and run
+`fai setup` and `fai doctor`.
 
-## 项目结构与分层规则
+## Project layout and layering rules
 
-项目分两部分：
+The project has two parts:
 
-| 部分 | 位置 | 说明 |
+| Part | Location | Role |
 |---|---|---|
-| Lua Mod | `mod/factorio_ai_bridge/` | 在游戏里执行：RCON 接口、施工队列、AI 角色、事件队列 |
-| Python 指挥层 | `server/` | 在游戏外规划和调度，分 `L0`–`L9` 十层 |
+| Lua mod | `mod/factorio_ai_bridge/` | Runs inside the game: RCON interface, build queue, AI character, event queue |
+| Python commander | `server/` | Runs outside the game: planning and scheduling, split into ten layers `L0`–`L9` |
 
-Python 指挥层是**严格下三角**的十层结构，高层可以依赖低层，反过来不行：
+The Python commander is a **strictly lower-triangular** ten-layer stack. Higher layers may depend on lower ones, never
+the other way round:
 
 ```
 L0 core → L1 rules → L2 perception → L3 world → L4 geometry → L5 planning
        → L6 logistics → L7 operations → L8 execution → L9 interface
 ```
 
-几条硬规则，都有自动化测试守着（`tests/test_architecture_axioms.py`、`tests/test_axiomatic_layers.py`、`tests/test_lua_axioms.py`），违反了 CI 会挂：
+These rules are enforced by tests (`tests/test_architecture_axioms.py`, `tests/test_axiomatic_layers.py`,
+`tests/test_lua_axioms.py`); breaking them fails CI:
 
-- 只能 import 同层或更低层的模块。
-- `L4 geometry` 是纯函数层：不读写磁盘、不连网络、不依赖 `world`。
-- 世界状态只通过 `L3` 的 `WorldStore` 读写，不要在别处另存一份。
-- 工具只在 `L9` 的 `ToolRegistry` 里注册一次，MCP 服务和 `fai agent` 都从这里生成，不要两边各写一份。
+- Only import modules from the same layer or a lower one.
+- `L4 geometry` is pure functions: no disk or network I/O, no dependency on `world`.
+- World state is read and written only through `WorldStore` in `L3`; don't keep a second copy elsewhere.
+- Each tool is registered once in the `ToolRegistry` in `L9`. Both the MCP server and `fai agent` are generated from
+  it, so don't define a tool in two places.
 
-全局安全约束（C1–C6）是这个项目的底线，改动不能破坏它们，详见 [架构蓝图](docs/AXIOMATIC_DESIGN_BLUEPRINT.md)。最常碰到的两条：
+The global safety constraints (C1–C6) are non-negotiable; see the
+[architecture blueprint](docs/AXIOMATIC_DESIGN_BLUEPRINT.md) (in Chinese). The two you will meet most often:
 
-- **C1 安全零破坏**：AI 只在空地或树、石头上施工，和玩家建筑保持安全距离，绝不拆改玩家的实体，避开 `[NO_AI]` 标记。
-- **C3 默认零作弊**：默认走 `/fai` 通道、不禁成就；`instant` 建造模式只有玩家明确开启才能用。
+- **C1 No damage**: the AI only builds on empty ground or over trees and rocks, keeps a safety margin from player
+  buildings, never removes or modifies player entities, and stays out of areas marked `[NO_AI]`.
+- **C3 No cheating by default**: commands go through the `/fai` channel, which keeps achievements enabled; `instant`
+  build mode is only used when the player explicitly turns it on.
 
-## 改 Lua Mod 要注意的事
+## Working on the Lua mod
 
-Mod 运行在多人联机的确定性环境里，规矩比较多：
+The mod runs in Factorio's deterministic multiplayer simulation, so there are a few extra rules:
 
-- **用 2.x 的 API**：状态存 `storage`（不是 1.1 的 `global`），JSON 用 `helpers.*`，原型用 `prototypes.*`。
-- **不要破坏联机确定性**：不用 `math.random`（用 `game.create_random_generator`），不用 `game.player`（RCON 和服务器下是 `nil`）。
-- **方向用 `defines.direction.*`**：2.x 是 16 方向，不要写死数字，也不要对方向做算术。
-- **加了新的 `storage` 字段，要升 `info.json` 里的版本号**。新字段在 `init_storage` 里用 `storage.x = storage.x or {}` 初始化，它只在 `on_init` 和 `on_configuration_changed` 时运行；不升版本，老存档加载后拿不到新字段，会直接报错。
-- `info.json` 的 `factorio_version` 写 `"2.1"`，不要写成具体小版本号。
-- 改了 Mod 后跑一下 `fai pack-mod`，确认能正常打包。
+- **Use the 2.x API**: keep state in `storage` (not 1.1's `global`), use `helpers.*` for JSON and `prototypes.*`
+  for prototypes.
+- **Keep multiplayer deterministic**: don't use `math.random` (use `game.create_random_generator`) and don't use
+  `game.player` (it is `nil` under RCON and on servers).
+- **Use `defines.direction.*` for directions**: 2.x has 16 directions, so don't hard-code numbers or do arithmetic
+  on directions.
+- **Bump the version in `info.json` whenever you add a new `storage` field.** New fields are initialised in
+  `init_storage` with `storage.x = storage.x or {}`, which only runs in `on_init` and `on_configuration_changed`.
+  Without a version bump, existing saves never get the new field and will error.
+- Set `factorio_version` in `info.json` to `"2.1"`, not a specific patch version.
+- After changing the mod, run `fai pack-mod` to make sure it still packages.
 
-上面前三条由 `tools/check_lua_api.py` 静态检查，CI 也会跑。如果本地装了游戏，可以用游戏自带的 API 文档做更完整的复核：
+The first three rules are checked statically by `tools/check_lua_api.py`, which also runs in CI. If you have the game
+installed, you can run a fuller check against the game's own API docs:
 
 ```bash
-.venv/bin/python tools/check_lua_api.py <游戏目录>/doc-html/runtime-api.json
+.venv/bin/python tools/check_lua_api.py <game dir>/doc-html/runtime-api.json
 ```
 
-## 测试
+## Tests
 
 ```bash
 .venv/bin/python -m pytest -q
 ```
 
-- 全套是离线测试，用假游戏状态驱动，不需要开游戏。全部跑完要十几分钟，开发时可以先只跑相关文件，例如 `pytest -q tests/test_supply.py`。
-- 修 bug 请加一个能复现它的测试；加功能请覆盖主要分支。
-- 改了规划或布局，相关的布局碰撞、物料流、供电测试（如 `tests/test_layout_collision.py`）都要过。
-- CI 会在 Python 3.11 和 3.13 上跑：Lua 禁用写法检查、全套测试、Mod 打包内容一致性检查。
+- The whole suite is offline and runs against a fake game state, so you don't need the game. A full run takes
+  more than ten minutes; while developing, run just the relevant files, e.g. `pytest -q tests/test_supply.py`.
+- Bug fixes should come with a test that reproduces the bug; new features should cover their main branches.
+- If you change planning or layout, the related collision, material-flow and power tests
+  (such as `tests/test_layout_collision.py`) must pass.
+- CI runs on Python 3.11 and 3.13: the Lua forbidden-pattern check, the full test suite, and a check that the
+  packaged mod zip matches the source.
 
-## 实机验证
+## In-game verification
 
-离线测试能抓住大部分问题，但施工、寻路、物流这类行为最终要在游戏里看。改动涉及下面这些时，请在 PR 里附上实机结果：
+Offline tests catch most problems, but building, pathfinding and logistics ultimately have to be checked in the game.
+If your change touches any of the following, please include in-game results in the PR:
 
-- AI 角色施工、寻路、取料
-- Lua Mod 的任何改动
-- 产线实际产量（比如“红瓶稳定 0.5/s”这类说法）
+- The AI character's building, pathfinding or item fetching
+- Any change to the Lua mod
+- Actual production rates (claims like "red science stable at 0.5/s")
 
-建议写清楚：游戏版本、是否开太空时代、地图种子或存档、建造模式（`ghost` / `character` / `instant`）、用了哪条指令，以及结果（建成了什么、产量多少、有没有报错）。有截图、录像或日志更好。
+Please state the game version, whether Space Age is enabled, the map seed or save, the build mode
+(`ghost` / `character` / `instant`), the order you gave, and the outcome (what got built, the rate, any errors).
+Screenshots, recordings or logs help a lot.
 
-没有条件跑实机也没关系，在 PR 里说明“只跑了离线测试”，维护者会帮忙验证。
+If you can't run the game, that's fine — just say "offline tests only" in the PR and a maintainer will help verify.
 
-## 提交与 Pull Request
+## Commits and pull requests
 
-**分支**：从 `main` 拉分支，名字能看出在做什么就行，例如 `fix/lane-audit-empty-belt`、`feat/gleba-farm-template`。
+**Branches**: branch off `main` with a name that says what you're doing, e.g. `fix/lane-audit-empty-belt` or
+`feat/gleba-farm-template`.
 
-**提交信息**沿用 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/) 风格，中英文都可以：
+**Commit messages** follow the [Conventional Commits](https://www.conventionalcommits.org/) style, in English or
+Chinese:
 
 ```
-fix(planning): 车道实测找不到出料机器时按 0 供给计
-feat(mod): AI 角色复活时自带手枪和弹匣
-docs(readme): 补充 Linux 专用服务器启动方法
+fix(planning): count lanes with no producing machine as zero supply
+feat(mod): give the AI character a pistol and magazines on respawn
+docs(readme): add Linux dedicated server instructions
 ```
 
-常用类型：`feat` 新功能、`fix` 修 bug、`perf` 性能、`refactor` 重构、`docs` 文档、`test` 测试、`chore` 杂项。括号里写改动范围，比如 `mod`、`planning`、`logistics`、`agent`。
+Common types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `chore`. Put the area in parentheses, such as
+`mod`, `planning`, `logistics` or `agent`.
 
-**PR 要求**：
+**Pull request checklist**:
 
-1. 一个 PR 只做一件事，方便审阅和回滚。
-2. 按 PR 模板写清楚改了什么、为什么改、怎么验证的。
-3. 用户能感知到的改动，在 [CHANGELOG.md](CHANGELOG.md) 顶部的 `[Unreleased]` 下记一笔（没有这一节就新建）。
-4. 改了 Mod 记得升版本号；改了工具参数记得同步 [Agent 指南](docs/AGENT_GUIDE.md)。
-5. CI 全绿后等待审阅。审阅意见讨论清楚再改，有不同看法可以直接说。
+1. One PR does one thing, so it is easy to review and revert.
+2. Fill in the PR template: what changed, why, and how you verified it.
+3. Note user-visible changes under `[Unreleased]` at the top of [CHANGELOG.md](CHANGELOG.md) (create the section if
+   it isn't there).
+4. Bumped the mod version if you changed the mod; updated the [Agent guide](docs/AGENT_GUIDE.md) if you changed tool
+   parameters.
+5. Wait for review once CI is green. Discuss review comments before changing things — disagreeing is fine.
 
-提交的代码会以本仓库的 [MIT 许可](LICENSE)发布。
+Contributions are released under this repository's [MIT license](LICENSE).
 
-## 不要提交的东西
+## What not to commit
 
-这些文件已经在 `.gitignore` 里，提交前再检查一遍：
+These are already in `.gitignore`, but please double-check before committing:
 
-- `server/config.toml`（本机配置，可能含大模型 API key）、`*.pw`（RCON 密码）
-- 运行时状态：`server/base_state.json`、`server/plans.json`、`server/planets/` 等
-- 录像、录屏和大体积存档（`videos/`、`recordings/`）
-- 本机路径、内网 IP、服务器地址等个人信息
+- `server/config.toml` (local config, may contain an LLM API key) and `*.pw` (RCON passwords)
+- Runtime state: `server/base_state.json`, `server/plans.json`, `server/planets/`, etc.
+- Videos, screen recordings and large saves (`videos/`, `recordings/`)
+- Personal details such as local paths, LAN IPs and server addresses
 
-如果不小心提交了密钥，请立刻作废它，并按 [安全政策](SECURITY.md) 私下告诉维护者。
+If you accidentally commit a secret, revoke it immediately and tell the maintainers privately as described in the
+[security policy](SECURITY.md).

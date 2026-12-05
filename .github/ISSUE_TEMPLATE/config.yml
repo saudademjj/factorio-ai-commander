@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: "🦀 新功能请到 Rust 版 / New features: Rust version"
+    url: https://github.com/saudademjj/factorio-ai-commander-space-age/issues/new/choose
+    about: "本仓库进入维护模式，后续开发在 Rust 版 / This repository is in maintenance mode; development continues there."
   - name: 🔒 安全问题 / Security vulnerability
     url: https://github.com/saudademjj/factorio-ai-commander/security/advisories/new
     about: 请私下报告，不要开公开 issue / Please report privately.

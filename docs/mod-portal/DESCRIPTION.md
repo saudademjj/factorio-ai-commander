@@ -31,7 +31,7 @@ Type something like `@ai build 0.5/s green science` in game chat, and the AI wil
 
 1. Install this mod and enable it.
 2. Install the companion program and run `fai setup`, then `fai doctor` — see the
-   [quick start](https://github.com/saudademjj/factorio-ai-commander/blob/main/README.en.md#quick-start-3-steps-in-60-seconds).
+   [quick start](https://github.com/saudademjj/factorio-ai-commander/blob/main/README.md#quick-start-3-steps-in-60-seconds).
 3. Host your save (Multiplayer → Host saved game) or run a dedicated server with RCON enabled.
 4. Run `fai agent` and type `@ai <your order>` in chat, or connect from an MCP client such as Claude or Cursor.
 

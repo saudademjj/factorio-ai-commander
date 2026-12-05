@@ -5,6 +5,9 @@ body:
   - type: markdown
     attributes:
       value: |
+        本仓库已进入维护模式，新功能会在 Rust 版实现，建议优先到 [Rust 版](https://github.com/saudademjj/factorio-ai-commander-space-age/issues/new/choose) 提。
+        This repository is in maintenance mode; new features are built in the [Rust version](https://github.com/saudademjj/factorio-ai-commander-space-age/issues/new/choose).
+
         说清楚“你想在游戏里做到什么”比“代码该怎么改”更重要。English is fine too.
 
   - type: textarea

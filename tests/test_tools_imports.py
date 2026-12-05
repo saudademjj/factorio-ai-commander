@@ -328,7 +328,7 @@ def test_diag_power_and_verify_upgrade_human_require_bus(tmp_path: Path) -> None
 
 
 def test_docs_have_no_stale_legacy_module_paths() -> None:
-    """确保 README.md 与 docs/AGENT_GUIDE.md / docs/USER_GUIDE.md 不残留已删除的旧 server/* 扁平模块路径。"""
+    """确保 README.md、README.zh-CN.md 与 docs/AGENT_GUIDE.md / docs/USER_GUIDE.md 不残留已删除的旧 server/* 扁平模块路径。"""
     import re
 
     stale_pattern = re.compile(
@@ -339,7 +339,7 @@ def test_docs_have_no_stale_legacy_module_paths() -> None:
         r"bootstrap|cli|router|agent_swarm|mcp_server|config\.py"
         r")\b"
     )
-    for rel in ("README.md", "docs/AGENT_GUIDE.md", "docs/USER_GUIDE.md"):
+    for rel in ("README.md", "README.zh-CN.md", "docs/AGENT_GUIDE.md", "docs/USER_GUIDE.md"):
         text = (REPO_ROOT / rel).read_text(encoding="utf-8")
         hits = stale_pattern.findall(text)
         assert not hits, f"{rel} 残留已删除的旧模块路径：{sorted(set(hits))}"

@@ -112,6 +112,20 @@ class EventWatcher:
         self._decide_wake()
         return n
 
+    def _wake_entry(self, ev_type: str, data: dict[str, Any]) -> tuple[str, str] | None:
+        """事件对应的 (唤醒类型, 冷却键)；不可唤醒的事件返回 None。
+
+        冷却键按星球隔离（Nauvis 沿用裸类型名，与旧行为一致）。`job_still_blocked`
+        归到 `job_blocked` 的唤醒与冷却通道（见 `_check_blocked`）。
+        """
+        if ev_type == "job_still_blocked":
+            return ("job_blocked", "job_blocked")
+        if not (ev_type in self.s.wake_types or ev_type == "player_chat" or ev_type.startswith("task_")):
+            return None
+        surf = data.get("surface")
+        cd_key = f"{ev_type}:{surf}" if (surf and str(surf) != "nauvis") else ev_type
+        return (ev_type, cd_key)
+
     def _ingest(self, ev: dict[str, Any]) -> None:
         t = str(ev.get("type"))
         key = merge_key(ev)
@@ -130,11 +144,11 @@ class EventWatcher:
                 cur.last_tick = max(cur.last_tick, tick)
                 cur.data.update(data)
                 cur.type = t
-            if t in self.s.wake_types or t == "player_chat" or t.startswith("task_"):
-                self._wake_types.add(t)
-                surf = data.get("surface")
-                cd_key = f"{t}:{surf}" if (surf and str(surf) != "nauvis") else t
-                self._wake_cd_keys[cd_key] = t
+            entry = self._wake_entry(t, data)
+            if entry is not None:
+                wake_type, cd_key = entry
+                self._wake_types.add(wake_type)
+                self._wake_cd_keys[cd_key] = wake_type
                 if self._first_pending is None:
                     self._first_pending = now
             if t == "job_blocked" and data.get("id") is not None:
@@ -158,13 +172,9 @@ class EventWatcher:
                 self._blocked.pop(jid, None)
                 continue
             self._blocked[jid] = now
+            # _ingest 会把 job_still_blocked 记到 job_blocked 的唤醒与冷却通道上
             self._ingest({"type": "job_still_blocked", "tick": 0, "prio": 1,
                           "data": {"id": jid, "missing": st.get("missing")}})
-            with self._lock:
-                self._wake_types.add("job_blocked")
-                self._wake_cd_keys["job_blocked"] = "job_blocked"
-                if self._first_pending is None:
-                    self._first_pending = now
 
     def _decide_wake(self) -> None:
         now = self.clock()
@@ -176,7 +186,7 @@ class EventWatcher:
                 return
             ready = [ck for ck, t in self._wake_cd_keys.items()
                      if now - self._last_wake.get(ck, -1e18) >= self.s.type_cooldown_s.get(t, 0.0)]
-            waited = now - (self._first_pending or now)
+            waited = 0.0 if self._first_pending is None else now - self._first_pending
             if ready and waited >= self.s.coalesce_window_s:
                 self.wake.set()
 
@@ -188,10 +198,14 @@ class EventWatcher:
     # ---- 取出 ----
 
     def take(self, max_events: int = 30, exclude_types: frozenset[str] | set[str] | None = None) -> dict[str, Any]:
-        """取走合并后的事件（聊天和高优先级在前），并清掉唤醒标记。
+        """取走合并后的事件（聊天和高优先级在前）。
 
         exclude_types 里的事件不取走、留在缓冲里并保持唤醒（大模型在一轮中途 poll 时不吞掉玩家聊天，
         聊天留给守护进程作为一轮独立的玩家指令处理并自动回复）。
+
+        缓冲区里还剩可唤醒事件时（`max_events` 截断后留下的），唤醒标记会按冷却与合并窗口
+        重新判定后保留，而不是无条件置位：一大批同类告警不会被一次性全部喂给大模型，
+        同类型冷却仍然生效；缓冲区里没有可唤醒事件时才清掉唤醒标记。
         """
         now = self.clock()
         excl = set(exclude_types or ())
@@ -204,17 +218,30 @@ class EventWatcher:
             rest = cand[max_events:] + kept
             self._events = {e.key: e for e in rest}
             self._order = [e.key for e in rest]
-            kept_types = {e.type for e in kept}
-            for ck, t in list(self._wake_cd_keys.items()):
-                if t not in kept_types:
+            # 唤醒状态只跟随还留在缓冲区里的事件（被截断未取的 + 被 exclude 留下的），
+            # 并按 (类型, 星球) 冷却键逐个判断：某个星球的事件被取走后只给它的冷却键
+            # 记这次唤醒时间，同类型其它星球仍在排队的事件不会被一起清掉。
+            remaining: dict[str, str] = {}
+            for e in rest:
+                entry = self._wake_entry(e.type, e.data)
+                if entry is not None:
+                    remaining[entry[1]] = entry[0]
+            taken_keys: set[str] = set()
+            for e in taken:
+                entry = self._wake_entry(e.type, e.data)
+                if entry is not None:
+                    taken_keys.add(entry[1])
+            # 这一批真的送达了哪些冷却键（同键还有积压时也要记，否则积压会绕过冷却）
+            for ck in set(self._wake_cd_keys) | taken_keys:
+                if ck in taken_keys or ck not in remaining:
                     self._last_wake[ck] = now
-            self._wake_types = {t for t in self._wake_types if t in kept_types}
-            self._wake_cd_keys = {ck: t for ck, t in self._wake_cd_keys.items() if t in kept_types}
-            if self._wake_types:
-                self.wake.set()
-            else:
+            self._wake_cd_keys = remaining
+            self._wake_types = set(remaining.values())
+            self.wake.clear()           # 这次 take 已经消费掉了唤醒信号
+            if not self._wake_types:
                 self._first_pending = None
-                self.wake.clear()
+        # 锁外重新判定：缓冲区里还有可唤醒事件时，冷却/合并窗口仍说了算
+        self._decide_wake()
         return {"events": [e.brief() for e in taken], "more": len(cand) - len(taken),
                 **({"deferred": len(kept)} if kept else {})}
 

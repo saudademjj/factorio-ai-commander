@@ -1,77 +1,105 @@
-# 贡献者行为准则
+# Contributor Code of Conduct
 
-**中文** · [English](CODE_OF_CONDUCT.en.md)
+**English** · [简体中文](CODE_OF_CONDUCT.zh-CN.md)
 
-## 我们的承诺
+## Our Pledge
 
-作为成员、贡献者和维护者，我们承诺：无论年龄、体型、身体状况、民族、性别特征、性别认同与表达、经验水平、教育程度、社会经济地位、国籍、外貌、种族、宗教信仰或性取向如何，每个人参与这个社区时都不会受到骚扰。
+As members, contributors and maintainers, we pledge to make participation in this community a harassment-free
+experience for everyone, regardless of age, body size, visible or invisible disability, ethnicity, sex
+characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality,
+personal appearance, race, religion, or sexual identity and orientation.
 
-我们承诺以开放、友善、多元、包容、健康的方式交流和协作。
+We pledge to act and interact in ways that contribute to an open, welcoming, diverse, inclusive and healthy community.
 
-## 我们期望的行为
+## Expected Behavior
 
-- 对他人保持友善和耐心，尤其是对新手。
-- 尊重不同的观点、经验和玩法。造工厂有一百种方式，你的总线不一定适合别人的意大利面。
-- 给出和接受建设性的意见：对事不对人，指出问题时尽量说明原因或给出替代方案。
-- 为自己的错误负责，向受影响的人道歉，并从中学习。
-- 关注对整个社区最有利的事，而不只是对自己最有利的事。
+- Be kind and patient with others, especially newcomers.
+- Respect differing viewpoints, experiences and play styles. There are a hundred ways to build a factory; your main
+  bus isn't necessarily better than someone else's spaghetti.
+- Give and gracefully accept constructive feedback: focus on the work, not the person, and explain why or offer an
+  alternative when you point out a problem.
+- Take responsibility for your mistakes, apologize to those affected, and learn from the experience.
+- Focus on what is best for the community as a whole, not just for ourselves.
 
-## 不能接受的行为
+## Unacceptable Behavior
 
-- 使用带有性意味的语言或图像，以及任何形式的性骚扰。
-- 挖苦、侮辱、贬损他人，或进行人身攻击、政治攻击。
-- 公开或私下的骚扰。
-- 未经明确许可，公开他人的私人信息，例如真实姓名、住址、电子邮箱、IP 地址或服务器地址。
-- 在专业场合中被合理认为不恰当的其他行为。
+- The use of sexualized language or imagery, and sexual attention or advances of any kind.
+- Trolling, insulting or derogatory comments, and personal or political attacks.
+- Public or private harassment.
+- Publishing others' private information, such as a real name, physical address, email address, IP address or
+  server address, without their explicit permission.
+- Other conduct which could reasonably be considered inappropriate in a professional setting.
 
-## 维护者的责任
+## Maintainer Responsibilities
 
-维护者负责解释和执行本准则，对他们认为不恰当、有威胁、冒犯或有害的行为采取公平、合理的处理。
+Maintainers are responsible for clarifying and enforcing this Code of Conduct and will take appropriate and fair
+corrective action in response to any behavior they deem inappropriate, threatening, offensive or harmful.
 
-维护者有权删除、编辑或拒绝与本准则不符的评论、提交、代码、wiki 编辑、issue 和其他贡献，并会在适当时说明处理原因。
+Maintainers have the right to remove, edit or reject comments, commits, code, wiki edits, issues and other
+contributions that do not align with this Code of Conduct, and will communicate reasons for moderation decisions
+when appropriate.
 
-## 适用范围
+## Scope
 
-本准则适用于本项目的所有空间，包括 issue、Pull Request、讨论区和代码审阅；也适用于有人在公开场合正式代表本项目时，例如用官方账号发帖，或作为项目代表参加线上、线下活动。
+This Code of Conduct applies within all project spaces, including issues, pull requests, discussions and code
+review. It also applies when an individual is officially representing the project in public spaces, such as posting
+via an official account or acting as a representative at an online or offline event.
 
-## 举报方式
+## Reporting
 
-如果你遇到或看到违反本准则的行为，请私下联系维护者：在本仓库的 **Security** 页面点 **Report a vulnerability**，标题写“行为准则举报”，说明发生了什么、在哪里（附链接或截图）。这个渠道只有维护者能看到。
+If you experience or witness behavior that violates this Code of Conduct, please contact the maintainers privately:
+on this repository's **Security** tab, click **Report a vulnerability**, title it "Code of Conduct report", and
+describe what happened and where (with links or screenshots). Only the maintainers can see reports sent this way.
 
-所有举报都会被及时、公正地审查和调查。维护者会对举报人的隐私和安全保密。
+All complaints will be reviewed and investigated promptly and fairly. Maintainers will respect the privacy and
+security of the reporter.
 
-## 处理方式
+## Enforcement Guidelines
 
-维护者会根据下面的指引，判断违规行为的后果：
+Maintainers will follow these guidelines in determining the consequences for any action they deem in violation of
+this Code of Conduct:
 
-### 1. 提醒
+### 1. Correction
 
-**影响**：使用了不恰当的语言，或其他被认为不专业、不受欢迎的行为。
+**Community Impact**: Use of inappropriate language or other behavior deemed unprofessional or unwelcome in the
+community.
 
-**后果**：维护者私下书面提醒，说明问题所在、为什么不恰当。可能会要求公开道歉。
+**Consequence**: A private, written warning from the maintainers, providing clarity around the nature of the
+violation and an explanation of why the behavior was inappropriate. A public apology may be requested.
 
-### 2. 警告
+### 2. Warning
 
-**影响**：一次较严重的违规，或多次轻微违规。
+**Community Impact**: A violation through a single incident or series of actions.
 
-**后果**：警告，并说明继续违规的后果。在一段时间内，不得与相关人员互动，包括主动与执行准则的人互动。这包括在项目空间内外（如社交媒体）的互动。违反这些条件可能导致临时或永久禁止参与。
+**Consequence**: A warning with consequences for continued behavior. No interaction with the people involved,
+including unsolicited interaction with those enforcing the Code of Conduct, for a specified period of time. This
+includes avoiding interactions in project spaces as well as external channels like social media. Violating these
+terms may lead to a temporary or permanent ban.
 
-### 3. 临时禁止
+### 3. Temporary Ban
 
-**影响**：严重违反社区标准，包括持续的不当行为。
+**Community Impact**: A serious violation of community standards, including sustained inappropriate behavior.
 
-**后果**：在一段时间内禁止与社区进行任何形式的互动或公开交流。期间不得与相关人员公开或私下互动，包括主动与执行准则的人互动。违反这些条件可能导致永久禁止。
+**Consequence**: A temporary ban from any sort of interaction or public communication with the community for a
+specified period of time. No public or private interaction with the people involved, including unsolicited
+interaction with those enforcing the Code of Conduct, is allowed during this period. Violating these terms may lead
+to a permanent ban.
 
-### 4. 永久禁止
+### 4. Permanent Ban
 
-**影响**：一贯违反社区标准，包括持续骚扰他人，或对某一群体表现出攻击、贬低。
+**Community Impact**: Demonstrating a pattern of violation of community standards, including sustained harassment
+of an individual, or aggression toward or disparagement of classes of individuals.
 
-**后果**：永久禁止在社区内进行任何形式的公开互动。
+**Consequence**: A permanent ban from any sort of public interaction within the community.
 
-## 来源
+## Attribution
 
-本准则改编自 [贡献者公约（Contributor Covenant）](https://www.contributor-covenant.org) 2.1 版，原文见 <https://www.contributor-covenant.org/version/2/1/code_of_conduct.html>，按 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 许可使用。
+This Code of Conduct is adapted from the [Contributor Covenant](https://www.contributor-covenant.org), version 2.1,
+available at <https://www.contributor-covenant.org/version/2/1/code_of_conduct.html>, and used under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-处理方式一节参考了 [Mozilla 的行为准则执行阶梯](https://github.com/mozilla/diversity)。
+The enforcement guidelines were inspired by
+[Mozilla's code of conduct enforcement ladder](https://github.com/mozilla/diversity).
 
-常见问题见 <https://www.contributor-covenant.org/faq>，其他语言的译本见 <https://www.contributor-covenant.org/translations>。
+For answers to common questions, see the FAQ at <https://www.contributor-covenant.org/faq>. Translations are
+available at <https://www.contributor-covenant.org/translations>.

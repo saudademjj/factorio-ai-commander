@@ -1,4 +1,4 @@
-<!-- 感谢贡献！提交前请看一眼 CONTRIBUTING.md。English is fine too — see CONTRIBUTING.en.md. -->
+<!-- Thanks for contributing! Please read CONTRIBUTING.md first. 中文贡献指南见 CONTRIBUTING.zh-CN.md。 -->
 
 ## 改了什么 / What
 

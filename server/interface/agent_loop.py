@@ -796,6 +796,32 @@ def _is_nothing_reply(text: str) -> bool:
     return t in ("无", "无需动作", "无需处理", "none", "None", "")
 
 
+def _chat_send_state(result: Any) -> str:
+    """把一次聊天发送结果归为三态：`sent` / `failed` / `unknown`。
+
+    `unknown` 表示无法确认消息是否已经送达（桥接异常、断线、排队等待或
+    结果格式不认识）：既不能当成已发送返回给调用方，也不能再自动重发，
+    否则玩家可能收到重复消息。
+    """
+    parsed: Any = result
+    if isinstance(result, str):
+        try:
+            parsed = json.loads(result)
+        except (TypeError, ValueError):
+            return "unknown"
+    if not isinstance(parsed, dict):
+        return "unknown"
+    if parsed.get("error"):
+        return "unknown"
+    if "background_task" in parsed or str(parsed.get("status") or "") in ("queued", "pending", "running"):
+        return "unknown"
+    if "sent" in parsed:
+        return "sent" if parsed.get("sent") else "failed"
+    if "ok" in parsed:
+        return "sent" if parsed.get("ok") else "failed"
+    return "unknown"
+
+
 class AgentSession:
     """管理多轮工具调用、对话历史裁剪、游戏内自动回复与事件驱动主循环。"""
 
@@ -903,16 +929,18 @@ class AgentSession:
             log.warning("读取仪表盘失败：%s", ex)
             return None
 
-    def _safe_chat(self, text: str) -> None:
+    def _safe_chat(self, text: str) -> bool:
         cleaned = text.strip()
         if not cleaned:
-            return
+            return False
         if len(cleaned) > MAX_CHAT_REPLY_CHARS:
             cleaned = cleaned[: MAX_CHAT_REPLY_CHARS - 1] + "…"
         try:
-            self.cmd.send_game_chat(cleaned)
+            res = self.cmd.send_game_chat(cleaned)
         except Exception as ex:  # noqa: BLE001
             log.warning("发送游戏内聊天回复失败：%s", ex)
+            return False
+        return _chat_send_state(res) == "sent"
 
     def handle_prompt(
         self,
@@ -935,6 +963,8 @@ class AgentSession:
 
         tool_trace: list[dict[str, Any]] = []
         sent_chat_in_turn = False
+        # 显式发送结果不确定（断线/排队）：本轮不再自动补发，避免玩家收到重复消息
+        chat_send_unknown = False
         final_text = ""
         turn_usage: dict[str, int] = {
             "rounds": 0,
@@ -992,7 +1022,12 @@ class AgentSession:
                 self._tlog("tool", round=rnd, name=tc.name, args=tc.arguments,
                            secs=round(time.monotonic() - t1, 2), result=result_str)
                 if tc.name == "chat_player":
-                    sent_chat_in_turn = True
+                    # 只有确认成功才算已发送；结果不确定时既不报已发送，也不自动补发
+                    chat_state = _chat_send_state(result_str)
+                    if chat_state == "sent":
+                        sent_chat_in_turn = True
+                    elif chat_state == "unknown":
+                        chat_send_unknown = True
                 tool_trace.append({"round": rnd, "tool": tc.name, "args": tc.arguments, "result": result_str})
                 if self.on_tool:
                     self.on_tool(tc.name, tc.arguments, result_str)
@@ -1008,14 +1043,16 @@ class AgentSession:
             self._trim_history()
 
         self._tlog("reply", text=final_text, usage=turn_usage)
-        if auto_chat_reply and final_text and not sent_chat_in_turn and not _is_nothing_reply(final_text):
-            self._safe_chat(final_text)
+        auto_sent = False
+        if (auto_chat_reply and final_text and not sent_chat_in_turn
+                and not chat_send_unknown and not _is_nothing_reply(final_text)):
+            auto_sent = self._safe_chat(final_text)
         if final_text and self.on_reply:
             self.on_reply(final_text)
         return {
             "reply": final_text,
             "tool_calls": tool_trace,
-            "sent_chat": sent_chat_in_turn or (auto_chat_reply and bool(final_text)),
+            "sent_chat": sent_chat_in_turn or auto_sent,
             "usage": turn_usage,
         }
 
