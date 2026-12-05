@@ -156,3 +156,87 @@ def test_space_age_multi_surface_events_merge_and_cooldown_isolation() -> None:
     assert w.wake.is_set()
     evs3 = w.take()["events"]
     assert evs3[0]["type"] == "agent_threat" and evs3[0]["surface"] == "vulcanus" and evs3[0]["enemy"] == "small-demolisher"
+
+
+def test_take_keeps_wake_for_events_it_did_not_take() -> None:
+    """max_events 截断后，缓冲区里剩下的可唤醒事件必须继续唤醒，
+    否则它们要等下一个新事件进来才被处理。"""
+    b, c, w = make()
+    for i in range(3):
+        b.queue.append({"type": "under_attack", "tick": 100 + i, "prio": 2,
+                        "data": {"pos": {"x": 1000 * i, "y": 5}}})
+    w.poll_once()
+    c.t += 4
+    w.poll_once()
+    assert w.wake.is_set()
+    first = w.take(max_events=1)
+    assert len(first["events"]) == 1 and first["more"] == 2
+    assert w.wake.is_set()              # 还有两起没取走
+    second = w.take(max_events=10)
+    assert len(second["events"]) == 2
+    assert not w.wake.is_set()
+
+
+def test_take_exclude_keeps_wake_and_defers() -> None:
+    """被 exclude 留下的事件（例如一轮中途的玩家聊天）保持唤醒。"""
+    b, _, w = make()
+    b.queue.append({"type": "player_chat", "seq": 1, "tick": 5, "prio": 3,
+                    "data": {"player": "x", "message": "hi"}})
+    w.poll_once()
+    assert w.wake.is_set()
+    got = w.take(exclude_types={"player_chat"})
+    assert got["events"] == [] and got["deferred"] == 1
+    assert w.wake.is_set()
+    assert w.summary()["pending"] == 1
+
+
+def test_take_records_cooldown_per_surface_not_per_type() -> None:
+    """取走一颗星球的告警时只给那颗星球的冷却键记唤醒时间；
+    同类型仍在缓冲区的另一颗星球保持唤醒，之后被取走时才记冷却。"""
+    b, c, w = make()
+    b.queue.append({"type": "turret_low_ammo", "tick": 100, "prio": 2, "data": {"surface": "nauvis", "low": 2}})
+    b.queue.append({"type": "turret_low_ammo", "tick": 101, "prio": 2, "data": {"surface": "gleba", "low": 1}})
+    w.poll_once()
+    c.t += 4
+    w.poll_once()
+    assert w.wake.is_set()
+    got = w.take(max_events=1)
+    assert got["events"][0]["surface"] == "nauvis"
+    assert "turret_low_ammo" in w._last_wake            # Nauvis 沿用裸类型名，进冷却
+    assert "turret_low_ammo:gleba" not in w._last_wake   # 还在排队的那颗没有
+    assert w.wake.is_set()
+    got2 = w.take(max_events=10)
+    assert got2["events"][0]["surface"] == "gleba"
+    assert "turret_low_ammo:gleba" in w._last_wake
+    assert not w.wake.is_set()
+
+
+def test_take_keeps_job_blocked_wake_for_still_blocked_event() -> None:
+    """job_still_blocked 走 job_blocked 的唤醒通道：留在缓冲区时唤醒不能被清掉。"""
+    b, c, w = make()
+    b.jobs[7] = {"state": "blocked", "missing": {"pipe": 3}}
+    b.queue.append({"type": "job_blocked", "tick": 1, "prio": 2, "data": {"id": 7, "missing": {"pipe": 3}}})
+    w.poll_once()
+    w.take()                            # 消费最初的 blocked 事件
+    c.t += 121
+    w.poll_once()                       # 缺料过久，生成 job_still_blocked
+    c.t += 4
+    w.poll_once()                       # 过合并窗口后唤醒
+    assert w.wake.is_set()
+    got = w.take(exclude_types={"job_still_blocked"})
+    assert got["deferred"] == 1
+    assert w._wake_types == {"job_blocked"}
+    assert w.wake.is_set()
+
+
+def test_zero_clock_start_still_honours_coalesce_window() -> None:
+    """时钟从 0 开始时（假时钟/测试夹具）合并窗口仍然生效，
+    不能因为 _first_pending 是 0.0 而被当成“没有待处理事件”。"""
+    b, c, w = make()
+    c.t = 0.0
+    b.queue.append({"type": "under_attack", "tick": 100, "prio": 2, "data": {"pos": {"x": 1, "y": 5}}})
+    w.poll_once()
+    assert not w.wake.is_set()          # 合并窗口内先不唤醒
+    c.t = 3.5
+    w.poll_once()
+    assert w.wake.is_set()
