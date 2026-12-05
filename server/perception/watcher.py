@@ -198,10 +198,14 @@ class EventWatcher:
     # ---- 取出 ----
 
     def take(self, max_events: int = 30, exclude_types: frozenset[str] | set[str] | None = None) -> dict[str, Any]:
-        """取走合并后的事件（聊天和高优先级在前），并清掉唤醒标记。
+        """取走合并后的事件（聊天和高优先级在前）。
 
         exclude_types 里的事件不取走、留在缓冲里并保持唤醒（大模型在一轮中途 poll 时不吞掉玩家聊天，
         聊天留给守护进程作为一轮独立的玩家指令处理并自动回复）。
+
+        缓冲区里还剩可唤醒事件时（`max_events` 截断后留下的），唤醒标记会按冷却与合并窗口
+        重新判定后保留，而不是无条件置位：一大批同类告警不会被一次性全部喂给大模型，
+        同类型冷却仍然生效；缓冲区里没有可唤醒事件时才清掉唤醒标记。
         """
         now = self.clock()
         excl = set(exclude_types or ())
@@ -222,16 +226,22 @@ class EventWatcher:
                 entry = self._wake_entry(e.type, e.data)
                 if entry is not None:
                     remaining[entry[1]] = entry[0]
-            for ck in list(self._wake_cd_keys):
-                if ck not in remaining:
+            taken_keys: set[str] = set()
+            for e in taken:
+                entry = self._wake_entry(e.type, e.data)
+                if entry is not None:
+                    taken_keys.add(entry[1])
+            # 这一批真的送达了哪些冷却键（同键还有积压时也要记，否则积压会绕过冷却）
+            for ck in set(self._wake_cd_keys) | taken_keys:
+                if ck in taken_keys or ck not in remaining:
                     self._last_wake[ck] = now
             self._wake_cd_keys = remaining
             self._wake_types = set(remaining.values())
-            if self._wake_types:
-                self.wake.set()
-            else:
+            self.wake.clear()           # 这次 take 已经消费掉了唤醒信号
+            if not self._wake_types:
                 self._first_pending = None
-                self.wake.clear()
+        # 锁外重新判定：缓冲区里还有可唤醒事件时，冷却/合并窗口仍说了算
+        self._decide_wake()
         return {"events": [e.brief() for e in taken], "more": len(cand) - len(taken),
                 **({"deferred": len(kept)} if kept else {})}
 

@@ -158,9 +158,9 @@ def test_space_age_multi_surface_events_merge_and_cooldown_isolation() -> None:
     assert evs3[0]["type"] == "agent_threat" and evs3[0]["surface"] == "vulcanus" and evs3[0]["enemy"] == "small-demolisher"
 
 
-def test_take_keeps_wake_for_events_it_did_not_take() -> None:
-    """max_events 截断后，缓冲区里剩下的可唤醒事件必须继续唤醒，
-    否则它们要等下一个新事件进来才被处理。"""
+def test_take_keeps_wake_state_for_events_it_did_not_take() -> None:
+    """max_events 截断后，剩下的可唤醒事件不丢状态：越过同类冷却后它们自己会再唤醒，
+    不需要等下一个新事件进来。"""
     b, c, w = make()
     for i in range(3):
         b.queue.append({"type": "under_attack", "tick": 100 + i, "prio": 2,
@@ -171,7 +171,10 @@ def test_take_keeps_wake_for_events_it_did_not_take() -> None:
     assert w.wake.is_set()
     first = w.take(max_events=1)
     assert len(first["events"]) == 1 and first["more"] == 2
-    assert w.wake.is_set()              # 还有两起没取走
+    assert not w.wake.is_set()          # 同类冷却中，积压不立刻唤醒
+    c.t += 31                           # 越过 under_attack 的 30s 冷却
+    w.poll_once()                       # 期间没有任何新事件
+    assert w.wake.is_set()              # 剩下的两起自己醒过来
     second = w.take(max_events=10)
     assert len(second["events"]) == 2
     assert not w.wake.is_set()
@@ -240,3 +243,41 @@ def test_zero_clock_start_still_honours_coalesce_window() -> None:
     c.t = 3.5
     w.poll_once()
     assert w.wake.is_set()
+
+
+def test_take_truncated_chat_keeps_wake() -> None:
+    """max_events 截断后仍留在缓冲区里的玩家聊天保持唤醒（聊天不受冷却）。"""
+    b, _, w = make()
+    for seq in (1, 2):
+        b.queue.append({"type": "player_chat", "seq": seq, "tick": 10 + seq, "prio": 3,
+                        "data": {"player": "x", "message": f"m{seq}"}})
+    w.poll_once()
+    assert w.wake.is_set()
+    got = w.take(max_events=1)
+    assert len(got["events"]) == 1 and got["more"] == 1
+    assert w.wake.is_set()
+    got2 = w.take(max_events=10)
+    assert len(got2["events"]) == 1
+    assert not w.wake.is_set()
+
+
+def test_truncated_backlog_respects_type_cooldown() -> None:
+    """同一冷却键的告警被截断后留在缓冲区里时，不能立刻再唤醒：
+    先等同类冷却过去，而不是把积压一次性喂给大模型。"""
+    b, c, w = make()
+    b.queue.append({"type": "under_attack", "tick": 100, "prio": 2, "data": {"pos": {"x": 10, "y": 5}}})
+    b.queue.append({"type": "under_attack", "tick": 101, "prio": 2, "data": {"pos": {"x": 900, "y": 5}}})
+    w.poll_once()
+    c.t += 4
+    w.poll_once()
+    assert w.wake.is_set()
+    got = w.take(max_events=1)
+    assert len(got["events"]) == 1 and got["more"] == 1
+    assert not w.wake.is_set()          # 同类冷却中，积压不立刻唤醒
+    c.t += 10
+    w.poll_once()
+    assert not w.wake.is_set()
+    c.t += 25                           # 越过 30s 同类冷却
+    w.poll_once()
+    assert w.wake.is_set()
+    assert len(w.take(max_events=10)["events"]) == 1
